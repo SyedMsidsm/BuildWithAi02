@@ -5,7 +5,7 @@ A fast-paced arcade space shooter game built with vanilla HTML5 Canvas and JavaS
 ## 🎮 Features
 
 - **Real-time Gameplay**: Smooth canvas-based rendering
-- **Leaderboard System**: Local storage-based scoring with top 5 pilots
+- **Leaderboard System**: Shared online top 10, stored in Supabase; every finished game shows your rank
 - **Powerups**: 
   - Shield (S) - Absorbs one hit
   - Rapid Fire (R) - Faster shooting rate
@@ -16,6 +16,13 @@ A fast-paced arcade space shooter game built with vanilla HTML5 Canvas and JavaS
 - **Dynamic Enemies**: Enemies with varied HP and spawn rates
 - **High Score Detection**: Automatic name entry for new high scores
 
+- **Waves and Upgrades**: pick 1 of 3 upgrades after each 30 second wave
+- **Boss Fights**: every 4th wave, with a fan attack and aimed bursts
+- **Enemy Types**: zigzaggers, shooters, splitters and kamikazes join as you advance
+- **Combo Multiplier**: up to x5; getting hit or letting an enemy escape resets it
+- **Bomb**: charges from kills and clears the screen
+- **Sound, Screen Shake and Share**: synthesised sound with mute, and a copy-your-rank button
+
 ## 🕹️ Controls
 
 | Action | Input |
@@ -25,7 +32,12 @@ A fast-paced arcade space shooter game built with vanilla HTML5 Canvas and JavaS
 | Move Up | W or ↑ Arrow |
 | Move Down | S or ↓ Arrow |
 | Shoot | Hold Spacebar |
-| Restart Game | Spacebar (when game over) |
+| Pause / Resume | P or Esc |
+| Bomb | B, or the BOMB button |
+| Mute | M |
+| Pick an upgrade | 1, 2, 3 or click |
+| Touch screens | Drag anywhere in the play area to move; you fire while touching. BOMB is bottom right |
+| Start / Restart | Spacebar or the on-screen button |
 
 ## 🚀 Getting Started
 
@@ -47,14 +59,21 @@ xdg-open index.html  # Linux
 ## 📊 Gameplay Tips
 
 - Defeat enemies to collect powerups
-- Build your score multiplier by maintaining a high kill rate
 - Use the drone powerups strategically for additional firepower
 - Shield powerups are valuable - save them for dangerous situations
-- Each enemy destroyed grants 15 points, powerup pickups grant 20 points
+- Tougher enemies are worth more points; powerup pickups grant 20
 
 ## 💾 Data Storage
 
-High scores are stored locally in your browser's `localStorage`. They persist across sessions but will be lost if browser data is cleared.
+High scores are stored in a shared Supabase table. If it cannot be reached, the game still plays; the leaderboard shows as offline and a failed save can be retried.
+
+Database changes are listed in `supabase.sql`.
+
+## 🧪 Tests
+
+```bash
+node test.cjs
+```
 
 ## 🎨 Customization
 
