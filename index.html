@@ -210,6 +210,7 @@
     // Game State
     let score = 0;
     let gameOver = false;
+    let loopRunning = false;
     let isEnteringName = false; // Tracks if the player is currently typing their name
     let frameCount = 0;
     let difficultyMultiplier = 1;
@@ -267,54 +268,90 @@
         if (!isEnteringName) keys[e.code] = false;
     });
 
-    // --- LEADERBOARD LOGIC ---
-    function getScores() {
-        try {
-            return JSON.parse(localStorage.getItem('neonShooterScores_v2')) || defaultScores;
-        } catch(e) { return defaultScores; }
+    // --- LEADERBOARD LOGIC (shared online via Supabase, local fallback) ---
+    const SUPABASE_URL = "https://xwcjoswruurkfrwfvpfy.supabase.co";
+    const SUPABASE_KEY = "sb_publishable_cHm4yH1wFNReVlG4ThnY9g_ulIt3nVi"; // public key: safe in browser, security comes from database rules
+    const ONLINE = !!(SUPABASE_URL && SUPABASE_KEY);
+    const MAX_SCORES = 10;
+    let finalScore = 0;
+
+    function sbHeaders() {
+        const h = { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' };
+        if (SUPABASE_KEY.startsWith('eyJ')) h.Authorization = `Bearer ${SUPABASE_KEY}`;  // only legacy JWT keys need this
+        return h;
     }
 
-    function updateScoreBoard() {
-        let scores = getScores();
+    function getLocalScores() {
+        try {
+            return JSON.parse(localStorage.getItem('neonShooterScores_v2')) || defaultScores;
+        } catch (e) { return defaultScores; }
+    }
+
+    async function fetchScores() {
+        if (!ONLINE) return getLocalScores();
+        try {
+            const r = await fetch(`${SUPABASE_URL}/rest/v1/scores?select=name,score&order=score.desc&limit=${MAX_SCORES}`, { headers: sbHeaders() });
+            if (!r.ok) throw new Error('fetch failed');
+            return await r.json();
+        } catch (e) { return getLocalScores(); }
+    }
+
+    async function postScore(name, value) {
+        if (!ONLINE) {
+            let scores = getLocalScores();
+            scores.push({ name, score: value });
+            scores.sort((a, b) => b.score - a.score);
+            try { localStorage.setItem('neonShooterScores_v2', JSON.stringify(scores.slice(0, MAX_SCORES))); } catch (e) {}
+            return;
+        }
+        try {
+            await fetch(`${SUPABASE_URL}/rest/v1/scores`, {
+                method: 'POST',
+                headers: { ...sbHeaders(), Prefer: 'return=minimal' },
+                body: JSON.stringify({ name, score: value })
+            });
+        } catch (e) { console.warn('Could not save score online', e); }
+    }
+
+    async function updateScoreBoard() {
+        const scores = await fetchScores();
         const list = document.getElementById('scoreList');
-        list.innerHTML = '';
+        list.textContent = '';
         scores.forEach((s, i) => {
-            // Cut long names off if user somehow bypasses maxlength
-            let safeName = s.name.substring(0, 10); 
-            list.innerHTML += `<li><span>#${i+1} ${safeName}</span> <span>${s.score}</span></li>`;
+            const li = document.createElement('li');
+            const left = document.createElement('span');
+            const right = document.createElement('span');
+            left.textContent = `#${i + 1} ${String(s.name).substring(0, 10)}`;  // textContent = safe from HTML injection
+            right.textContent = s.score;
+            li.append(left, right);
+            list.appendChild(li);
         });
     }
 
-    function handleGameOver() {
+    async function handleGameOver() {
+        if (gameOver) return;           // only run once per death
         gameOver = true;
-        let scores = getScores();
-        
-        // Check if player score is higher than the 5th place score
-        if (scores.length < 5 || score > scores[scores.length - 1].score) {
+        finalScore = score;
+        const scores = await fetchScores();
+        if (!gameOver) return;          // player already restarted
+        if (scores.length < MAX_SCORES || finalScore > scores[scores.length - 1].score) {
             isEnteringName = true;
             document.getElementById('nameEntry').style.display = 'block';
-            document.getElementById('playerName').value = ''; // Clear old name
-            document.getElementById('playerName').focus();    // Auto-select text box
+            document.getElementById('playerName').value = '';
+            document.getElementById('playerName').focus();
         }
     }
 
-    function saveNewScore() {
-        let nameInput = document.getElementById('playerName').value.trim().toUpperCase();
-        let name = nameInput || 'ANON'; // Default to ANON if left blank
-        
-        let scores = getScores();
-        scores.push({ name: name, score: score });
-        
-        // Sort highest to lowest and keep only top 5
-        scores.sort((a, b) => b.score - a.score);
-        scores = scores.slice(0, 5); 
-        
-        localStorage.setItem('neonShooterScores_v2', JSON.stringify(scores));
-        updateScoreBoard();
-        
-        // Hide popup and allow game to be restarted
+    async function saveNewScore() {
+        const btn = document.getElementById('saveScoreBtn');
+        if (btn.disabled) return;
+        btn.disabled = true;
+        const name = document.getElementById('playerName').value.trim().toUpperCase() || 'ANON';
+        await postScore(name, finalScore);
         document.getElementById('nameEntry').style.display = 'none';
         isEnteringName = false;
+        btn.disabled = false;
+        updateScoreBoard();
     }
 
     // Save button event listeners
@@ -364,7 +401,7 @@
         player.x = canvas.width / 2; player.y = canvas.height - 80;
         player.shield = false; activePowerups.rapid = 0; activePowerups.multi = 0;
         addDrone(); 
-        gameLoop();
+        if (!loopRunning) { loopRunning = true; gameLoop(); }
     }
 
     function checkCollision(obj1, obj2) {
@@ -591,15 +628,11 @@
     function gameLoop() {
         update();
         draw();
-        if (!gameOver) {
-            requestAnimationFrame(gameLoop);
-        } else if (gameOver) {
-            // Keep drawing the game over overlay even when loop stops updating logic
-            requestAnimationFrame(gameLoop); 
-        }
+        requestAnimationFrame(gameLoop);
     }
 
     updateScoreBoard();
+    setInterval(() => { if (!isEnteringName) updateScoreBoard(); }, 30000);
     resetGame();
 </script>
 
